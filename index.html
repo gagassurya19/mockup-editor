@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MELOKAL Mockup Editor</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Interact.js --><script src="https://cdn.jsdelivr.net/npm/interactjs/dist/interact.min.js"></script>
+    <!-- Load html-to-image for downloading --><script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.min.js"></script>
+    <style>
+        /* Use Inter font */
+        body {
+            font-family: "Inter", sans-serif;
+        }
+        /* Ensure the draggable element is on top */
+        .resize-drag {
+            z-index: 20;
+            /* Better touch action for mobile */
+            touch-action: none;
+            box-sizing: border-box;
+        }
+        /* Warning style for photos outside dieline */
+        .resize-drag.outside-dieline {
+            border-color: #ef4444 !important;
+            border-width: 3px !important;
+            border-style: solid !important;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+        }
+        /* Warning style for photos blocking dieline */
+        .resize-drag.blocking-dieline {
+            border-color: #f59e0b !important;
+            border-width: 3px !important;
+            border-style: solid !important;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+        }
+        .dieline-warning {
+            position: absolute;
+            top: -20px;
+            left: 0;
+            background: #ef4444;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            white-space: nowrap;
+            z-index: 40;
+        }
+        .blocking-dieline .dieline-warning {
+            background: #f59e0b;
+        }
+        /* Dieline overlay canvas */
+        #dieline-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 15;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+
+    <div class="container mx-auto p-4 max-w-6xl">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">MELOKAL Mockup Editor</h1>
+
+        <!-- Controls --><div class="bg-white p-4 rounded-lg shadow-md mb-6 flex flex-wrap gap-4 justify-center items-end">
+            <div>
+                <label for="mockup-upload" class="block text-sm font-medium text-gray-700">1. Upload Mockup</label>
+                <input type="file" id="mockup-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+                <div class="mt-2">
+                    <p class="text-xs text-gray-500 mb-1">Or choose default:</p>
+                    <div class="flex gap-2 flex-wrap">
+                        <button id="load-default-mockup" class="text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 py-1 px-3 rounded-full">
+                            Mockup 1
+                        </button>
+                        <button id="load-default-mockup-2" class="text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 py-1 px-3 rounded-full">
+                            Mockup 2
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <label for="photo-upload" class="block text-sm font-medium text-gray-700">2. Upload Your Photo (Max 3)</label>
+                <input type="file" id="photo-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100 cursor-pointer">
+                <div class="mt-2">
+                    <p class="text-xs text-gray-500 mb-1">Or choose default photos:</p>
+                    <div class="flex gap-2 flex-wrap">
+                        <button class="default-photo-btn text-xs font-semibold text-green-700 bg-green-50 hover:bg-green-100 py-1 px-3 rounded-full" data-photo="img/1.jpg">
+                            Photo 1
+                        </button>
+                        <button class="default-photo-btn text-xs font-semibold text-green-700 bg-green-50 hover:bg-green-100 py-1 px-3 rounded-full" data-photo="img/2.png">
+                            Photo 2
+                        </button>
+                        <button class="default-photo-btn text-xs font-semibold text-green-700 bg-green-50 hover:bg-green-100 py-1 px-3 rounded-full" data-photo="img/3.jpg">
+                            Photo 3
+                        </button>
+                    </div>
+                </div>
+                <p id="upload-limit-msg" class="text-red-500 text-sm hidden mt-1">Maximum 3 photos reached.</p>
+            </div>
+            <!-- New Download Button --><div>
+                <label class="block text-sm font-medium text-gray-700 opacity-0">.</label> <!-- Spacer label --><button id="download-button" class="mt-1 w-full text-sm font-semibold text-white bg-purple-600 hover:bg-purple-700 py-2 px-4 rounded-full">
+                    Download Result
+                </button>
+            </div>
+        </div>
+
+        <!-- Editor Area --><div class="bg-white p-4 rounded-lg shadow-lg">
+            <div id="editor-area" class="relative w-full h-[600px] bg-gray-200 rounded-md overflow-hidden border-2 border-dashed border-gray-300">
+                
+                <!-- Mockup placeholder text --><!-- This text is at z-0, at the very bottom --><span id="mockup-placeholder" class="absolute inset-0 flex items-center justify-center text-gray-500 z-10">Your mockup image will appear here</span>
+
+                <!-- User's Photo Container (Draggable/Resizable) --><!-- This is now a template, photos will be added here dynamically --><!-- Mockup Image (On Bottom) --><!-- This is a new <img> tag. It's on bottom (z-10) --><img id="mockup-image" src="/img/mockup/1.png" alt="Mockup" class="absolute inset-0 w-full h-full object-contain z-0">
+                
+                <!-- Dieline overlay canvas --><canvas id="dieline-canvas"></canvas>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Get elements
+        const mockupUpload = document.getElementById('mockup-upload');
+        const photoUpload = document.getElementById('photo-upload');
+        const mockupPlaceholder = document.getElementById('mockup-placeholder');
+        const mockupImage = document.getElementById('mockup-image');
+        const editorArea = document.getElementById('editor-area');
+        const uploadLimitMsg = document.getElementById('upload-limit-msg');
+        const dielineCanvas = document.getElementById('dieline-canvas');
+        const dielineCtx = dielineCanvas.getContext('2d');
+        // Get the new download button
+        const downloadButton = document.getElementById('download-button');
+        // Get default load buttons
+        const loadDefaultMockup = document.getElementById('load-default-mockup');
+        const loadDefaultMockup2 = document.getElementById('load-default-mockup-2');
+        const defaultPhotoButtons = document.querySelectorAll('.default-photo-btn');
+
+        // Track photo count
+        let photoCount = 0;
+        const MAX_PHOTOS = 3;
+
+        // Default image paths
+        const DEFAULT_MOCKUP = 'img/mockup/1.png';
+        const DEFAULT_MOCKUP_2 = 'img/mockup/2.png';
+
+        // Dieline detection variables
+        let mockupAlphaData = null;
+        let mockupImageData = null;
+        let mockupNaturalWidth = 0;
+        let mockupNaturalHeight = 0;
+        let editorAreaRect = null;
+        const DIELINE_MARGIN = 10; // Margin in pixels (image coordinates) to inset the dieline
+        let dielineObjects = []; // Store detected objects for photo checking (calculated once)
+
+        // --- File Upload Logic ---
+
+        // Function to analyze mockup image for dieline (transparency detection)
+        function analyzeMockupForDieline(imageSrc) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = function() {
+                    // Check if image is PNG by checking if it has transparency
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    ctx.drawImage(img, 0, 0);
+                    
+                    try {
+                        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                        const data = imageData.data;
+                        
+                        // Check if image has any transparency
+                        let hasTransparency = false;
+                        for (let i = 3; i < data.length; i += 4) {
+                            if (data[i] < 255) { // Alpha channel < 255 means transparent
+                                hasTransparency = true;
+                                break;
+                            }
+                        }
+                        
+                        if (hasTransparency) {
+                            mockupAlphaData = data;
+                            mockupImageData = imageData;
+                            mockupNaturalWidth = img.naturalWidth;
+                            mockupNaturalHeight = img.naturalHeight;
+                            console.log('Dieline detection enabled: PNG with transparency detected');
+                        } else {
+                            mockupAlphaData = null;
+                            mockupImageData = null;
+                            console.log('No dieline: Image has no transparency');
+                        }
+                        resolve(hasTransparency);
+                    } catch (e) {
+                        console.warn('Could not analyze image for dieline:', e);
+                        mockupAlphaData = null;
+                        resolve(false);
+                    }
+                };
+                img.onerror = function() {
+                    console.warn('Could not load image for dieline analysis');
+                    mockupAlphaData = null;
+                    resolve(false);
+                };
+                img.src = imageSrc;
+            });
+        }
+
+        // Optimized: point in polygon test with early exit for bounding box
+        function pointInPolygon(point, polygon, bounds) {
+            // Quick bounding box rejection
+            if (bounds && (point.x < bounds.minX || point.x > bounds.maxX || 
+                point.y < bounds.minY || point.y > bounds.maxY)) {
+                return false;
+            }
+            
+            // Ray casting algorithm
+            let inside = false;
+            for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+                const xi = polygon[i].x, yi = polygon[i].y;
+                const xj = polygon[j].x, yj = polygon[j].y;
+                
+                const intersect = ((yi > point.y) !== (yj > point.y)) &&
+                    (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        // Function to check if a point is within any of the detected dieline objects
+        function isPointInDieline(x, y) {
+            if (!mockupAlphaData || !mockupImageData) return true; // No dieline, allow everywhere
+            if (dielineObjects.length === 0) return true; // No objects detected, allow everywhere
+            
+            // Quick bounding box check first (optimized)
+            for (const obj of dielineObjects) {
+                // Fast bounding box check
+                if (x >= obj.minX && x <= obj.maxX && y >= obj.minY && y <= obj.maxY) {
+                    // Point is within bounding box, check if it's inside the polygon
+                    if (pointInPolygon({ x, y }, obj.points, obj)) {
+                        return true; // Point is inside this object's dieline
+                    }
+                }
+            }
+            
+            // If we have stored objects, use them; otherwise fall back to pixel checking
+            if (dielineObjects.length > 0) {
+                return false; // Not inside any object
+            }
+            
+            // Fallback: pixel-based checking (for backward compatibility)
+            if (!editorAreaRect) {
+                editorAreaRect = editorArea.getBoundingClientRect();
+            }
+            
+            const imageAspect = mockupNaturalWidth / mockupNaturalHeight;
+            const containerAspect = editorAreaRect.width / editorAreaRect.height;
+            
+            let displayedWidth, displayedHeight, imageOffsetX, imageOffsetY;
+            
+            if (imageAspect > containerAspect) {
+                displayedWidth = editorAreaRect.width;
+                displayedHeight = editorAreaRect.width / imageAspect;
+                imageOffsetX = 0;
+                imageOffsetY = (editorAreaRect.height - displayedHeight) / 2;
+            } else {
+                displayedWidth = editorAreaRect.height * imageAspect;
+                displayedHeight = editorAreaRect.height;
+                imageOffsetX = (editorAreaRect.width - displayedWidth) / 2;
+                imageOffsetY = 0;
+            }
+            
+            const scaleX = mockupNaturalWidth / displayedWidth;
+            const scaleY = mockupNaturalHeight / displayedHeight;
+            
+            const imgX = Math.floor((x - imageOffsetX) * scaleX);
+            const imgY = Math.floor((y - imageOffsetY) * scaleY);
+            
+            if (imgX < 0 || imgX >= mockupNaturalWidth || imgY < 0 || imgY >= mockupNaturalHeight) {
+                return false;
+            }
+            
+            const index = (imgY * mockupNaturalWidth + imgX) * 4 + 3;
+            const alpha = mockupAlphaData[index];
+            
+            if (alpha <= 128) {
+                return false;
+            }
+            
+            const directions = [
+                { dx: 0, dy: -1 }, { dx: 0, dy: 1 },
+                { dx: -1, dy: 0 }, { dx: 1, dy: 0 }
+            ];
+            
+            for (const dir of directions) {
+                for (let d = 1; d <= DIELINE_MARGIN; d++) {
+                    const checkX = imgX + (dir.dx * d);
+                    const checkY = imgY + (dir.dy * d);
+                    
+                    if (checkX < 0 || checkX >= mockupNaturalWidth || checkY < 0 || checkY >= mockupNaturalHeight) {
+                        return false;
+                    }
+                    
+                    const checkIndex = (checkY * mockupNaturalWidth + checkX) * 4 + 3;
+                    const checkAlpha = mockupAlphaData[checkIndex];
+                    if (checkAlpha <= 128) {
+                        return false;
+                    }
+                }
+            }
+            
+            return true;
+        }
+
+        // Helper function to check if a point is inside a rectangle
+        function pointInRect(point, rect) {
+            return point.x >= rect.left && point.x <= rect.right &&
+                   point.y >= rect.top && point.y <= rect.bottom;
+        }
+
+        // Simple check using pre-calculated dieline data (no recalculation)
+        function checkPhotoDieline(photoElement) {
+            if (!mockupAlphaData || dielineObjects.length === 0) {
+                // No dieline, remove any warnings
+                photoElement.classList.remove('outside-dieline');
+                photoElement.classList.remove('blocking-dieline');
+                const warning = photoElement.querySelector('.dieline-warning');
+                if (warning) warning.remove();
+                return true; // Always valid if no dieline
+            }
+            
+            // Get photo position and size
+            const rect = photoElement.getBoundingClientRect();
+            if (!editorAreaRect) {
+                editorAreaRect = editorArea.getBoundingClientRect();
+            }
+            
+            // Photo bounds in editor coordinates
+            const photoBounds = {
+                left: rect.left - editorAreaRect.left,
+                right: rect.right - editorAreaRect.left,
+                top: rect.top - editorAreaRect.top,
+                bottom: rect.bottom - editorAreaRect.top
+            };
+            
+            // Check if photo is blocking/overlapping the dieline
+            let isBlockingDieline = false;
+            for (const obj of dielineObjects) {
+                // Check if any dieline edge points are inside the photo bounds
+                for (const point of obj.points) {
+                    if (pointInRect(point, photoBounds)) {
+                        isBlockingDieline = true;
+                        break;
+                    }
+                }
+                if (isBlockingDieline) break;
+            }
+            
+            // Check center and one corner using cached dieline data
+            const centerX = (rect.left + rect.right) / 2 - editorAreaRect.left;
+            const centerY = (rect.top + rect.bottom) / 2 - editorAreaRect.top;
+            const topLeftX = rect.left - editorAreaRect.left;
+            const topLeftY = rect.top - editorAreaRect.top;
+            
+            // Simple check using pre-calculated dieline objects
+            const centerInside = isPointInDieline(centerX, centerY);
+            const cornerInside = isPointInDieline(topLeftX, topLeftY);
+            
+            // If both are outside, consider it outside dieline
+            const isOutside = !centerInside && !cornerInside;
+            
+            // Update UI based on state
+            if (isBlockingDieline) {
+                photoElement.classList.add('blocking-dieline');
+                photoElement.classList.remove('outside-dieline');
+                // Add/update warning label
+                let warning = photoElement.querySelector('.dieline-warning');
+                if (!warning) {
+                    warning = document.createElement('div');
+                    warning.className = 'dieline-warning';
+                    photoElement.appendChild(warning);
+                }
+                warning.textContent = 'Blocking dieline';
+            } else if (isOutside) {
+                photoElement.classList.add('outside-dieline');
+                photoElement.classList.remove('blocking-dieline');
+                // Add/update warning label
+                let warning = photoElement.querySelector('.dieline-warning');
+                if (!warning) {
+                    warning = document.createElement('div');
+                    warning.className = 'dieline-warning';
+                    photoElement.appendChild(warning);
+                }
+                warning.textContent = 'Outside dieline';
+            } else {
+                photoElement.classList.remove('outside-dieline');
+                photoElement.classList.remove('blocking-dieline');
+                const warning = photoElement.querySelector('.dieline-warning');
+                if (warning) warning.remove();
+            }
+            
+            // Update download button state after checking this photo
+            updateDownloadButtonState();
+            
+            return !isOutside && !isBlockingDieline;
+        }
+
+        // Function to check all photos for dieline
+        function checkAllPhotosDieline() {
+            const photoElements = editorArea.querySelectorAll('.resize-drag');
+            photoElements.forEach(photo => {
+                checkPhotoDieline(photo);
+            });
+            // Update download button state after checking all photos
+            updateDownloadButtonState();
+        }
+        
+        // Function to check if any photos are blocking or outside dieline
+        function hasInvalidPhotos() {
+            if (!mockupAlphaData || dielineObjects.length === 0) {
+                return false; // No dieline, all photos are valid
+            }
+            
+            const photoElements = editorArea.querySelectorAll('.resize-drag');
+            for (const photo of photoElements) {
+                if (photo.classList.contains('outside-dieline') || 
+                    photo.classList.contains('blocking-dieline')) {
+                    return true; // Found an invalid photo
+                }
+            }
+            return false; // All photos are valid
+        }
+        
+        // Function to update download button state
+        function updateDownloadButtonState() {
+            const hasInvalid = hasInvalidPhotos();
+            if (hasInvalid) {
+                downloadButton.disabled = true;
+                downloadButton.classList.add('opacity-50', 'cursor-not-allowed');
+                downloadButton.title = 'Please fix photos that are blocking or outside the dieline before downloading';
+            } else {
+                downloadButton.disabled = false;
+                downloadButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                downloadButton.title = 'Download Result';
+            }
+        }
+
+        // Function to draw the dieline outline on the canvas
+        function drawDieline() {
+            if (!mockupAlphaData || !mockupImageData) {
+                // Clear canvas if no dieline
+                dielineCanvas.width = 0;
+                dielineCanvas.height = 0;
+                return;
+            }
+
+            // Get mockup image dimensions and position
+            const mockupRect = mockupImage.getBoundingClientRect();
+            const editorRect = editorArea.getBoundingClientRect();
+            
+            // Set canvas size to match editor area
+            dielineCanvas.width = editorRect.width;
+            dielineCanvas.height = editorRect.height;
+            dielineCanvas.style.width = editorRect.width + 'px';
+            dielineCanvas.style.height = editorRect.height + 'px';
+            
+            // Calculate scale factors
+            const scaleX = mockupNaturalWidth / mockupRect.width;
+            const scaleY = mockupNaturalHeight / mockupRect.height;
+            
+            // Clear canvas
+            dielineCtx.clearRect(0, 0, dielineCanvas.width, dielineCanvas.height);
+            
+            // Find boundary points (edges of non-transparent area)
+            const boundaryPoints = [];
+            const threshold = 128; // Same threshold as dieline detection
+            
+            // Sample points around the perimeter to find the boundary
+            const step = 2; // Sample every 2 pixels for performance
+            const margin = 5; // Margin from edges
+            
+            // Top edge
+            for (let x = margin; x < mockupNaturalWidth - margin; x += step) {
+                for (let y = margin; y < mockupNaturalHeight - margin; y += step) {
+                    const index = (y * mockupNaturalWidth + x) * 4 + 3;
+                    const alpha = mockupAlphaData[index];
+                    if (alpha > threshold) {
+                        // Check if this is a boundary pixel (has transparent neighbor)
+                        const neighbors = [
+                            { x: x - 1, y: y },
+                            { x: x + 1, y: y },
+                            { x: x, y: y - 1 },
+                            { x: x, y: y + 1 }
+                        ];
+                        for (const n of neighbors) {
+                            if (n.x >= 0 && n.x < mockupNaturalWidth && n.y >= 0 && n.y < mockupNaturalHeight) {
+                                const nIndex = (n.y * mockupNaturalWidth + n.x) * 4 + 3;
+                                const nAlpha = mockupAlphaData[nIndex];
+                                if (nAlpha <= threshold) {
+                                    // This is a boundary point
+                                    const canvasX = (x / scaleX) + (mockupRect.left - editorRect.left);
+                                    const canvasY = (y / scaleY) + (mockupRect.top - editorRect.top);
+                                    boundaryPoints.push({ x: canvasX, y: canvasY });
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Draw the dieline
+            if (boundaryPoints.length > 0) {
+                dielineCtx.strokeStyle = '#3b82f6'; // Blue color
+                dielineCtx.lineWidth = 2;
+                dielineCtx.setLineDash([5, 5]); // Dashed line
+                dielineCtx.lineCap = 'round';
+                dielineCtx.lineJoin = 'round';
+                
+                // Draw boundary points as a path
+                dielineCtx.beginPath();
+                for (let i = 0; i < boundaryPoints.length; i++) {
+                    const point = boundaryPoints[i];
+                    if (i === 0) {
+                        dielineCtx.moveTo(point.x, point.y);
+                    } else {
+                        dielineCtx.lineTo(point.x, point.y);
+                    }
+                }
+                dielineCtx.stroke();
+            }
+        }
+
+        // Function to find connected components (separate objects) in the image
+        function findConnectedComponents() {
+            if (!mockupAlphaData) return [];
+            
+            const threshold = 128;
+            const visited = new Set();
+            const components = [];
+            const step = 8; // Increased step for better performance (was 5)
+            
+            // Flood fill to find connected components
+            function floodFill(startX, startY, componentId) {
+                const stack = [[startX, startY]];
+                const component = [];
+                
+                while (stack.length > 0) {
+                    const [x, y] = stack.pop();
+                    const key = `${x},${y}`;
+                    
+                    if (visited.has(key)) continue;
+                    if (x < 0 || x >= mockupNaturalWidth || y < 0 || y >= mockupNaturalHeight) continue;
+                    
+                    const index = (y * mockupNaturalWidth + x) * 4 + 3;
+                    const alpha = mockupAlphaData[index];
+                    
+                    if (alpha <= threshold) continue;
+                    
+                    visited.add(key);
+                    component.push({ x, y });
+                    
+                    // Add neighbors
+                    stack.push([x + step, y]);
+                    stack.push([x - step, y]);
+                    stack.push([x, y + step]);
+                    stack.push([x, y - step]);
+                }
+                
+                return component.length > 100 ? component : null; // Filter out tiny components
+            }
+            
+            // Find all components
+            for (let y = 0; y < mockupNaturalHeight; y += step) {
+                for (let x = 0; x < mockupNaturalWidth; x += step) {
+                    const key = `${x},${y}`;
+                    if (visited.has(key)) continue;
+                    
+                    const index = (y * mockupNaturalWidth + x) * 4 + 3;
+                    const alpha = mockupAlphaData[index];
+                    
+                    if (alpha > threshold) {
+                        const component = floodFill(x, y, components.length);
+                        if (component) {
+                            components.push(component);
+                        }
+                    }
+                }
+            }
+            
+            return components;
+        }
+
+        // Function to get boundary points for a component with margin
+        function getComponentBoundary(component, scaleX, scaleY, offsetX, offsetY) {
+            const threshold = 128;
+            const edgePoints = [];
+            const componentSet = new Set(component.map(p => `${p.x},${p.y}`));
+            
+            // Helper function to check if a pixel is within margin of edge
+            function isWithinMarginOfEdge(px, py, margin) {
+                const directions = [
+                    { dx: 0, dy: -1 }, { dx: 0, dy: 1 },
+                    { dx: -1, dy: 0 }, { dx: 1, dy: 0 }
+                ];
+                
+                for (const dir of directions) {
+                    for (let d = 1; d <= margin; d++) {
+                        const checkX = px + (dir.dx * d);
+                        const checkY = py + (dir.dy * d);
+                        
+                        if (checkX < 0 || checkX >= mockupNaturalWidth || 
+                            checkY < 0 || checkY >= mockupNaturalHeight) {
+                            return true;
+                        }
+                        
+                        const key = `${checkX},${checkY}`;
+                        if (!componentSet.has(key)) {
+                            const checkIndex = (checkY * mockupNaturalWidth + checkX) * 4 + 3;
+                            const checkAlpha = mockupAlphaData[checkIndex];
+                            if (checkAlpha <= threshold) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+            
+            // Find edge points with margin for this component
+            for (const point of component) {
+                const { x, y } = point;
+                
+                if (isWithinMarginOfEdge(x, y, DIELINE_MARGIN)) {
+                    // Verify enough buffer
+                    let hasEnoughBuffer = true;
+                    const bufferCheck = Math.floor(DIELINE_MARGIN / 3);
+                    
+                    for (let by = -bufferCheck; by <= bufferCheck && hasEnoughBuffer; by++) {
+                        for (let bx = -bufferCheck; bx <= bufferCheck && hasEnoughBuffer; bx++) {
+                            const checkX = x + bx;
+                            const checkY = y + by;
+                            
+                            if (checkX >= 0 && checkX < mockupNaturalWidth && 
+                                checkY >= 0 && checkY < mockupNaturalHeight) {
+                                const key = `${checkX},${checkY}`;
+                                if (!componentSet.has(key)) {
+                                    const checkIndex = (checkY * mockupNaturalWidth + checkX) * 4 + 3;
+                                    const checkAlpha = mockupAlphaData[checkIndex];
+                                    if (checkAlpha <= threshold) {
+                                        hasEnoughBuffer = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    
+                    if (hasEnoughBuffer) {
+                        const canvasX = (x / scaleX) + offsetX;
+                        const canvasY = (y / scaleY) + offsetY;
+                        edgePoints.push({ x: canvasX, y: canvasY });
+                    }
+                }
+            }
+            
+            return edgePoints;
+        }
+
+        // Function to draw dieline for multiple objects
+        function drawDielineOptimized() {
+            if (!mockupAlphaData || !mockupImageData) {
+                dielineCanvas.width = 0;
+                dielineCanvas.height = 0;
+                dielineObjects = [];
+                return;
+            }
+
+            // Always get fresh bounding rects to ensure accuracy
+            // Force a reflow to get accurate measurements
+            editorArea.offsetHeight;
+            const mockupRect = mockupImage.getBoundingClientRect();
+            const editorRect = editorArea.getBoundingClientRect();
+            
+            // Verify image is actually loaded and has dimensions
+            if (mockupRect.width === 0 || mockupRect.height === 0 || 
+                mockupNaturalWidth === 0 || mockupNaturalHeight === 0) {
+                console.warn('Mockup image not fully loaded, skipping dieline');
+                return;
+            }
+            
+            // Update cached editor area rect
+            editorAreaRect = editorRect;
+            
+            dielineCanvas.width = editorRect.width;
+            dielineCanvas.height = editorRect.height;
+            dielineCanvas.style.width = editorRect.width + 'px';
+            dielineCanvas.style.height = editorRect.height + 'px';
+            
+            // Calculate actual displayed image dimensions (accounting for object-contain)
+            const imageAspect = mockupNaturalWidth / mockupNaturalHeight;
+            const containerAspect = editorRect.width / editorRect.height;
+            
+            let displayedWidth, displayedHeight, offsetX, offsetY;
+            
+            if (imageAspect > containerAspect) {
+                // Image is wider - fit to width
+                displayedWidth = editorRect.width;
+                displayedHeight = editorRect.width / imageAspect;
+                offsetX = 0;
+                offsetY = (editorRect.height - displayedHeight) / 2;
+            } else {
+                // Image is taller - fit to height
+                displayedWidth = editorRect.height * imageAspect;
+                displayedHeight = editorRect.height;
+                offsetX = (editorRect.width - displayedWidth) / 2;
+                offsetY = 0;
+            }
+            
+            // Calculate scale factors based on actual displayed size
+            const scaleX = mockupNaturalWidth / displayedWidth;
+            const scaleY = mockupNaturalHeight / displayedHeight;
+            
+            dielineCtx.clearRect(0, 0, dielineCanvas.width, dielineCanvas.height);
+            
+            // Find all connected components (objects)
+            const components = findConnectedComponents();
+            dielineObjects = [];
+            
+            // Draw dieline for each component
+            dielineCtx.strokeStyle = '#3b82f6';
+            dielineCtx.lineWidth = 2;
+            dielineCtx.setLineDash([5, 5]);
+            dielineCtx.lineCap = 'round';
+            dielineCtx.lineJoin = 'round';
+            
+            for (const component of components) {
+                const edgePoints = getComponentBoundary(component, scaleX, scaleY, offsetX, offsetY);
+                
+                if (edgePoints.length > 0) {
+                    // Store component bounds for photo checking
+                    const bounds = {
+                        minX: Math.min(...edgePoints.map(p => p.x)),
+                        maxX: Math.max(...edgePoints.map(p => p.x)),
+                        minY: Math.min(...edgePoints.map(p => p.y)),
+                        maxY: Math.max(...edgePoints.map(p => p.y)),
+                        points: edgePoints,
+                        component: component
+                    };
+                    dielineObjects.push(bounds);
+                    
+                    // Draw the outline
+                    dielineCtx.beginPath();
+                    
+                    if (edgePoints.length > 1) {
+                        // Sort points by proximity for smoother line
+                        let currentPoint = edgePoints[0];
+                        dielineCtx.moveTo(currentPoint.x, currentPoint.y);
+                        
+                        const used = new Set([0]);
+                        
+                        for (let i = 1; i < edgePoints.length; i++) {
+                            let nearestIdx = -1;
+                            let minDist = Infinity;
+                            
+                            for (let j = 0; j < edgePoints.length; j++) {
+                                if (used.has(j)) continue;
+                                
+                                const dist = Math.sqrt(
+                                    Math.pow(edgePoints[j].x - currentPoint.x, 2) +
+                                    Math.pow(edgePoints[j].y - currentPoint.y, 2)
+                                );
+                                
+                                if (dist < minDist) {
+                                    minDist = dist;
+                                    nearestIdx = j;
+                                }
+                            }
+                            
+                            if (nearestIdx >= 0 && minDist < 50) {
+                                currentPoint = edgePoints[nearestIdx];
+                                dielineCtx.lineTo(currentPoint.x, currentPoint.y);
+                                used.add(nearestIdx);
+                            }
+                        }
+                    } else if (edgePoints.length === 1) {
+                        dielineCtx.arc(edgePoints[0].x, edgePoints[0].y, 2, 0, Math.PI * 2);
+                    }
+                    
+                    dielineCtx.stroke();
+                }
+            }
+        }
+
+        // Function to load mockup image
+        async function loadMockupImage(src) {
+            mockupImage.src = src;
+            mockupPlaceholder.classList.add('hidden'); // Hide placeholder text
+            
+            // Wait for image to load, then analyze for dieline
+            await new Promise((resolve) => {
+                if (mockupImage.complete && mockupImage.naturalWidth > 0) {
+                    resolve();
+                } else {
+                    mockupImage.onload = function() {
+                        // Wait a bit more to ensure image is fully rendered
+                        setTimeout(resolve, 50);
+                    };
+                    mockupImage.onerror = resolve; // Resolve even on error to prevent hanging
+                }
+            });
+            
+            // Clear previous dieline data
+            dielineObjects = [];
+            mockupAlphaData = null;
+            mockupImageData = null;
+            
+            // Analyze for dieline after image loads
+            await analyzeMockupForDieline(src);
+            
+            // Wait for layout to settle and image to be fully rendered
+            await new Promise(resolve => {
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        // Force a reflow to ensure image is positioned
+                        editorArea.offsetHeight;
+                        // Update editor area rect after layout
+                        editorAreaRect = editorArea.getBoundingClientRect();
+                        resolve();
+                    });
+                });
+            });
+            
+            // Small delay to ensure image rendering is complete
+            await new Promise(resolve => setTimeout(resolve, 50));
+            
+            // Draw dieline and check all existing photos
+            drawDielineOptimized();
+            checkAllPhotosDieline();
+            // Update download button state after dieline is loaded
+            updateDownloadButtonState();
+        }
+
+        // 1. Handle Mockup Upload
+        mockupUpload.addEventListener('change', async function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = async function(event) {
+                    await loadMockupImage(event.target.result);
+                }
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // Load default mockup
+        loadDefaultMockup.addEventListener('click', async function() {
+            await loadMockupImage(DEFAULT_MOCKUP);
+        });
+
+        // Load default mockup 2
+        loadDefaultMockup2.addEventListener('click', async function() {
+            await loadMockupImage(DEFAULT_MOCKUP_2);
+        });
+
+        // 2. Handle User Photo Upload
+        photoUpload.addEventListener('change', function(e) {
+            if (photoCount >= MAX_PHOTOS) {
+                uploadLimitMsg.classList.remove('hidden');
+                return; // Stop if max photos reached
+            }
+
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    // Create new elements for the photo
+                    const newPhotoContainer = document.createElement('div');
+                    const newPhotoImg = document.createElement('img');
+                    const newDeleteBtn = document.createElement('button');
+
+                    // Increment photo count
+                    photoCount++;
+                    
+                    // --- Style the new elements ---
+                    const x = 40 + (photoCount * 10); // Offset new photos slightly
+                    const y = 40 + (photoCount * 10);
+                    
+                    newPhotoContainer.className = 'resize-drag absolute w-48 h-48 select-none';
+                    newPhotoContainer.style.border = '2px dashed #6366f1';
+                    newPhotoContainer.style.position = 'absolute'; // Explicit positioning for html2canvas
+                    newPhotoContainer.style.left = `${x}px`;
+                    newPhotoContainer.style.top = `${y}px`;
+                    const initialWidth = 192; // Explicit width (w-48 = 12rem = 192px)
+                    const initialHeight = 192; // Explicit height
+                    newPhotoContainer.style.width = `${initialWidth}px`;
+                    newPhotoContainer.style.height = `${initialHeight}px`;
+                    newPhotoContainer.setAttribute('data-x', x);
+                    newPhotoContainer.setAttribute('data-y', y);
+                    newPhotoContainer.setAttribute('data-width', initialWidth);
+                    newPhotoContainer.setAttribute('data-height', initialHeight);
+
+                    newPhotoImg.src = event.target.result;
+                    newPhotoImg.className = 'w-full h-full object-contain';
+                    newPhotoImg.alt = 'User Photo';
+
+                    newDeleteBtn.innerHTML = '&times;'; // 'X' icon
+                    newDeleteBtn.className = 'absolute -top-3 -right-3 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold text-lg leading-none cursor-pointer z-30';
+
+                    // --- Add functionality ---
+                    
+                    // Add delete listener to the new button
+                    newDeleteBtn.addEventListener('click', function() {
+                        newPhotoContainer.remove(); // Remove the photo from the editor
+                        photoCount--; // Decrement count
+                        uploadLimitMsg.classList.add('hidden'); // Hide max message
+                        photoUpload.disabled = false; // Re-enable upload button
+                        // Update download button state after deleting photo
+                        updateDownloadButtonState();
+                    });
+
+                    // --- Assemble and append ---
+                    newPhotoContainer.appendChild(newPhotoImg);
+                    newPhotoContainer.appendChild(newDeleteBtn);
+                    editorArea.appendChild(newPhotoContainer);
+
+                    // Check limit again after adding
+                    if (photoCount >= MAX_PHOTOS) {
+                        photoUpload.disabled = true;
+                        uploadLimitMsg.classList.remove('hidden');
+                    }
+                    
+                    // Check dieline after photo is added
+                    setTimeout(() => checkPhotoDieline(newPhotoContainer), 100);
+                }
+                reader.readAsDataURL(file);
+            }
+            
+            // Clear the file input to allow uploading the same file again
+            photoUpload.value = null;
+        });
+
+        // Function to add photo from URL
+        function addPhotoFromUrl(imageUrl) {
+            if (photoCount >= MAX_PHOTOS) {
+                uploadLimitMsg.classList.remove('hidden');
+                return; // Stop if max photos reached
+            }
+
+            // Create new elements for the photo
+            const newPhotoContainer = document.createElement('div');
+            const newPhotoImg = document.createElement('img');
+            const newDeleteBtn = document.createElement('button');
+
+            // Increment photo count
+            photoCount++;
+            
+            // --- Style the new elements ---
+            const x = 40 + (photoCount * 10); // Offset new photos slightly
+            const y = 40 + (photoCount * 10);
+            
+            newPhotoContainer.className = 'resize-drag absolute w-48 h-48 select-none';
+            newPhotoContainer.style.border = '2px dashed #6366f1';
+            newPhotoContainer.style.position = 'absolute'; // Explicit positioning for html2canvas
+            newPhotoContainer.style.left = `${x}px`;
+            newPhotoContainer.style.top = `${y}px`;
+            const initialWidth = 192; // Explicit width (w-48 = 12rem = 192px)
+            const initialHeight = 192; // Explicit height
+            newPhotoContainer.style.width = `${initialWidth}px`;
+            newPhotoContainer.style.height = `${initialHeight}px`;
+            newPhotoContainer.setAttribute('data-x', x);
+            newPhotoContainer.setAttribute('data-y', y);
+            newPhotoContainer.setAttribute('data-width', initialWidth);
+            newPhotoContainer.setAttribute('data-height', initialHeight);
+
+            newPhotoImg.src = imageUrl;
+            newPhotoImg.className = 'w-full h-full object-contain';
+            newPhotoImg.alt = 'User Photo';
+
+            newDeleteBtn.innerHTML = '&times;'; // 'X' icon
+            newDeleteBtn.className = 'absolute -top-3 -right-3 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold text-lg leading-none cursor-pointer z-30';
+
+            // --- Add functionality ---
+            
+            // Add delete listener to the new button
+            newDeleteBtn.addEventListener('click', function() {
+                newPhotoContainer.remove(); // Remove the photo from the editor
+                photoCount--; // Decrement count
+                uploadLimitMsg.classList.add('hidden'); // Hide max message
+                photoUpload.disabled = false; // Re-enable upload button
+                // Update download button state after deleting photo
+                updateDownloadButtonState();
+            });
+
+            // --- Assemble and append ---
+            newPhotoContainer.appendChild(newPhotoImg);
+            newPhotoContainer.appendChild(newDeleteBtn);
+            editorArea.appendChild(newPhotoContainer);
+
+            // Check limit again after adding
+            if (photoCount >= MAX_PHOTOS) {
+                photoUpload.disabled = true;
+                uploadLimitMsg.classList.remove('hidden');
+            }
+            
+            // Check dieline after photo is added
+            setTimeout(() => checkPhotoDieline(newPhotoContainer), 100);
+        }
+
+        // Load default photos - individual buttons
+        defaultPhotoButtons.forEach(button => {
+            button.addEventListener('click', function() {
+                const photoUrl = this.getAttribute('data-photo');
+                addPhotoFromUrl(photoUrl);
+            });
+        });
+
+        // 3. Handle Download Button
+        downloadButton.addEventListener('click', function() {
+            // Prevent download if there are invalid photos
+            if (hasInvalidPhotos()) {
+                return; // Don't proceed with download
+            }
+            
+            // Get all photo elements
+            const photoElements = editorArea.querySelectorAll('.resize-drag');
+            
+            // Hide dieline canvas during download
+            const dielineVisible = dielineCanvas.style.display !== 'none' && dielineCanvas.width > 0;
+            if (dielineVisible) {
+                dielineCanvas.style.display = 'none';
+            }
+            
+            // Temporarily hide UI elements (borders, delete buttons, and warnings)
+            photoElements.forEach(el => {
+                // Remove border completely using setProperty with !important
+                el.style.setProperty('border', 'none', 'important');
+                el.style.setProperty('outline', 'none', 'important');
+                // Also remove border from child img if exists
+                const img = el.querySelector('img');
+                if (img) {
+                    img.style.setProperty('border', 'none', 'important');
+                    img.style.setProperty('outline', 'none', 'important');
+                }
+                const deleteBtn = el.querySelector('button');
+                if (deleteBtn) {
+                    deleteBtn.style.display = 'none';
+                }
+                const warning = el.querySelector('.dieline-warning');
+                if (warning) {
+                    warning.style.display = 'none';
+                }
+                
+                // Hide photos that are outside dieline or blocking dieline if dieline is active
+                if (mockupAlphaData && (el.classList.contains('outside-dieline') || el.classList.contains('blocking-dieline'))) {
+                    el.style.opacity = '0';
+                }
+            });
+
+            // Temporarily set editor area background to transparent for capture
+            // Store original background (might be from CSS class bg-gray-200)
+            const originalBg = editorArea.style.backgroundColor || '';
+            // Force transparent background for PNG export
+            editorArea.style.backgroundColor = 'transparent';
+            
+            // Remove border from editor-area (border-dashed from Tailwind class)
+            editorArea.style.setProperty('border', 'none', 'important');
+            editorArea.style.setProperty('outline', 'none', 'important');
+            
+            // Use html-to-image library for accurate capture with transparent background
+            htmlToImage.toPng(editorArea, {
+                pixelRatio: 2, // Higher quality
+                backgroundColor: null, // Explicitly set to null for transparent background
+                cacheBust: true, // Cache busting for images
+                filter: function(node) {
+                    // Filter out delete buttons and warning labels
+                    if (node.classList && node.classList.contains('dieline-warning')) {
+                        return false;
+                    }
+                    // Filter out delete buttons inside resize-drag containers
+                    if (node.tagName === 'BUTTON' && node.closest('.resize-drag')) {
+                        return false;
+                    }
+                    // Filter out dieline canvas
+                    if (node.id === 'dieline-canvas') {
+                        return false;
+                    }
+                    return true;
+                }
+            }).then(function(dataUrl) {
+                // Restore original background (remove inline style to restore CSS class)
+                if (originalBg) {
+                    editorArea.style.backgroundColor = originalBg;
+                } else {
+                    editorArea.style.backgroundColor = '';
+                }
+                
+                // Restore border on editor-area (remove !important styles to restore Tailwind class)
+                editorArea.style.removeProperty('border');
+                editorArea.style.removeProperty('outline');
+                
+                // Add watermark to the image
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = function() {
+                    // Create canvas to add watermark
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    
+                    // Draw the captured image
+                    ctx.drawImage(img, 0, 0);
+                    
+                    // Add watermark "MELOKAL" in bottom right
+                    ctx.font = 'bold 24px Arial, sans-serif';
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'; // Semi-transparent black
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'bottom';
+                    
+                    // Add text shadow for better visibility
+                    ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
+                    ctx.shadowBlur = 2;
+                    ctx.shadowOffsetX = 1;
+                    ctx.shadowOffsetY = 1;
+                    
+                    // Draw watermark text
+                    const padding = 20;
+                    ctx.fillText('MELOKAL', canvas.width - padding, canvas.height - padding);
+                    
+                    // Convert to data URL and download
+                    const finalDataUrl = canvas.toDataURL('image/png');
+                    const link = document.createElement('a');
+                    link.href = finalDataUrl;
+                    link.download = 'mockup-result.png';
+                    
+                    // Append to body and click, then remove
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                };
+                img.onerror = function() {
+                    // Fallback: download without watermark if image load fails
+                    const link = document.createElement('a');
+                    link.href = dataUrl;
+                    link.download = 'mockup-result.png';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                };
+                img.src = dataUrl;
+
+                // Restore the UI elements
+                if (dielineVisible) {
+                    dielineCanvas.style.display = 'block';
+                }
+                photoElements.forEach(el => {
+                    // Remove !important styles first, then restore border
+                    el.style.removeProperty('border');
+                    el.style.removeProperty('outline');
+                    el.style.border = '2px dashed #6366f1'; // Restore border
+                    el.style.opacity = '1'; // Restore opacity
+                    // Also restore border on child img
+                    const img = el.querySelector('img');
+                    if (img) {
+                        img.style.removeProperty('border');
+                        img.style.removeProperty('outline');
+                    }
+                    const deleteBtn = el.querySelector('button');
+                    if (deleteBtn) {
+                        deleteBtn.style.display = 'flex'; // Restore delete button
+                    }
+                    const warning = el.querySelector('.dieline-warning');
+                    if (warning) {
+                        warning.style.display = 'block'; // Restore warning
+                    }
+                });
+            }).catch(function(err) {
+                console.error("Error capturing image: ", err);
+                // Restore original background even on error
+                if (originalBg) {
+                    editorArea.style.backgroundColor = originalBg;
+                } else {
+                    editorArea.style.backgroundColor = '';
+                }
+                
+                // Restore border on editor-area even on error
+                editorArea.style.removeProperty('border');
+                editorArea.style.removeProperty('outline');
+                
+                // Even if there's an error, try to restore UI elements
+                if (dielineVisible) {
+                    dielineCanvas.style.display = 'block';
+                }
+                photoElements.forEach(el => {
+                    // Remove !important styles first, then restore border
+                    el.style.removeProperty('border');
+                    el.style.removeProperty('outline');
+                    el.style.border = '2px dashed #6366f1';
+                    el.style.opacity = '1';
+                    // Also restore border on child img
+                    const img = el.querySelector('img');
+                    if (img) {
+                        img.style.removeProperty('border');
+                        img.style.removeProperty('outline');
+                    }
+                    const deleteBtn = el.querySelector('button');
+                    if (deleteBtn) {
+                        deleteBtn.style.display = 'flex';
+                    }
+                    const warning = el.querySelector('.dieline-warning');
+                    if (warning) {
+                        warning.style.display = 'block';
+                    }
+                });
+            });
+        });
+
+        // --- Interact.js Logic ---
+        // This remains mostly the same, as it targets the '.resize-drag' class
+        // which we are adding to all new photos.
+
+        // Drag move listener function
+        function dragMoveListener(event) {
+            const target = event.target;
+            // Keep the dragged position in the data-x/data-y attributes
+            const x = (parseFloat(target.getAttribute('data-x')) || 0) + event.dx;
+            const y = (parseFloat(target.getAttribute('data-y')) || 0) + event.dy;
+
+            // Use left and top instead of transform for accurate html2canvas capture
+            target.style.left = `${x}px`;
+            target.style.top = `${y}px`;
+
+            // Update the position attributes
+            target.setAttribute('data-x', x);
+            target.setAttribute('data-y', y);
+            
+            // Don't check dieline during drag move to prevent jitter
+            // Will check on drag end
+        }
+        
+        // This is used later by the resizing listener
+        window.dragMoveListener = dragMoveListener;
+
+        interact('.resize-drag')
+            .resizable({
+                // Resize from all edges and corners
+                edges: { left: true, right: true, bottom: true, top: true },
+                
+                listeners: {
+                    move(event) {
+                        let target = event.target;
+                        let x = (parseFloat(target.getAttribute('data-x')) || 0);
+                        let y = (parseFloat(target.getAttribute('data-y')) || 0);
+
+                        // Update the element's style
+                        const width = event.rect.width;
+                        const height = event.rect.height;
+                        target.style.width = width + 'px';
+                        target.style.height = height + 'px';
+
+                        // Update position when resizing from top or left edges
+                        x += event.deltaRect.left;
+                        y += event.deltaRect.top;
+
+                        // Use left and top instead of transform for accurate html2canvas capture
+                        target.style.left = `${x}px`;
+                        target.style.top = `${y}px`;
+
+                        // Store position and dimensions in attributes for accurate capture
+                        target.setAttribute('data-x', x);
+                        target.setAttribute('data-y', y);
+                        target.setAttribute('data-width', width);
+                        target.setAttribute('data-height', height);
+                        
+                        // Don't check dieline during resize move to prevent jitter
+                        // Will check on resize end
+                    },
+                    end(event) {
+                        // Check dieline only when resize ends
+                        const target = event.target;
+                        if (target.classList.contains('resize-drag')) {
+                            checkPhotoDieline(target);
+                        }
+                    }
+                },
+                modifiers: [
+                    // Keep the same aspect ratio (optional)
+                    // interact.modifiers.aspectRatio({
+                    //     ratio: 'preserve',
+                    //     equalDelta: true,
+                    //     modifiers: [
+                    //         interact.modifiers.restrictSize({ max: 'parent' })
+                    //     ]
+                    // }),
+                    
+                    // Keep the element within the parent
+                    interact.modifiers.restrictRect({
+                        restriction: 'parent',
+                        endOnly: false
+                    }),
+
+                    // Minimum size
+                    interact.modifiers.restrictSize({
+                        min: { width: 50, height: 50 }
+                    })
+                ],
+                inertia: true
+            })
+            .draggable({
+                listeners: { 
+                    move: window.dragMoveListener,
+                    end(event) {
+                        // Check dieline only when drag ends
+                        const target = event.target;
+                        if (target.classList.contains('resize-drag')) {
+                            checkPhotoDieline(target);
+                        }
+                    }
+                },
+                inertia: true,
+                modifiers: [
+                    interact.modifiers.restrictRect({
+                        restriction: 'parent',
+                        endOnly: true
+                    })
+                ]
+            });
+        
+        // Update editor area rect on window resize (recalculate dieline only on resize)
+        window.addEventListener('resize', function() {
+            editorAreaRect = editorArea.getBoundingClientRect();
+            // Recalculate dieline only when window resizes
+            if (mockupAlphaData) {
+                drawDielineOptimized();
+                checkAllPhotosDieline();
+            }
+        });
+        
+        // Initialize: Check if mockup is already loaded (e.g., from default src)
+        if (mockupImage.src && mockupImage.complete) {
+            loadMockupImage(mockupImage.src);
+        } else if (mockupImage.src) {
+            mockupImage.addEventListener('load', function() {
+                loadMockupImage(mockupImage.src);
+            });
+        }
+    </script>
+
+</body>
+</html>
